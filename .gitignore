@@ -1,0 +1,26 @@
+# Python
+__pycache__/
+*.py[cod]
+*.egg-info/
+.venv/
+
+# NX artifacts -- never commit these
+*.prt
+*.prt.*
+*.dpv
+*.jrn
+*_rfchk.json
+nx_journal*.log
+
+# Packaged skill (build artifact)
+*.skill
+
+# Editor
+.vscode/
+.idea/
+*.swp
+.DS_Store
+
+# Site-specific config -- keep out of shared history
+config.local.json
+profiles.local.json
