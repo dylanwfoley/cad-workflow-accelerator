@@ -1,5 +1,4 @@
-# 9/22, Defining scope of skill
-
+# 9/22, Defining Scope
 Initially, I wanted this skill to be able to automate certain CAD/simulation processes (batch processing, geometry-thermal/geometry-RF parametrization), but my design intent is changing since I'm still unsure what problem I want this tool to solve. As it stands, I'm capable enough to design parts/assemblies and perform a thermal/RF simulation, but I'm still far from a mechanistic understanding of the relationship between a device's geometry (length, diameter, material, etc.) and the corresponding performance/use case. However, there exists a plethora of documentation on these concepts, and I believe I'm converging on a way to implement these sources in a useful, responsible way.
 
 When prompted to design something, the first thing I do is conduct a literature review to understand what other people before me have done, and why. This process doesn't necessarily end once I start realizing the design, though - it just trickles as I partition my time between building and learning. I'll do this whenever I get stuck or want to validate my work - two processes that an LLM excels at.
