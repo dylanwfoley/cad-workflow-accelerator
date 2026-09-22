@@ -12,14 +12,31 @@ __pycache__/
 *_rfchk.json
 nx_journal*.log
 
+# SolidWorks model files -- never commit these, same export-control reasoning
+*.SLDPRT
+*.SLDASM
+*.SLDDRW
+*.sldprt
+*.sldasm
+*.slddrw
+
+# Check output
+rf_check_*.json
+rf_check_*.txt
+rf_apply_*.txt
+
 # Packaged skill (build artifact)
 *.skill
 
 # Editor
 .vscode/
 .idea/
-*.swp
 .DS_Store
+
+# *.swp is both a vim swap file and a SolidWorks macro project. Both stay out:
+# the committed form of a macro is its .bas text, which diffs and reviews properly.
+# If you save a macro into this repo it will be ignored -- that is deliberate, not a bug.
+*.swp
 
 # Site-specific config -- keep out of shared history
 config.local.json

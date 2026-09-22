@@ -1,12 +1,25 @@
 ---
 name: rf-cavity-validation
-description: Validate Siemens NX models of RF accelerating structures against manufacturability, cleanability, and RF-geometry design rules, writing findings back to the model as PMI notes. Use this skill whenever the user is checking, reviewing, or validating an NX part or assembly for an RF cavity, accelerating structure, resonator, RFQ, buncher, or beamline RF component — including requests like "check this cavity", "is this manufacturable", "review my resonator geometry", "run design rules on this .prt", or any mention of drainage, trapped volume, multipacting, wall thickness, weld access, or beam pipe cutoff. Also use when extending or debugging the NXOpen design-rule checks themselves.
+description: Validate CAD models of RF accelerating structures against manufacturability, cleanability, and RF-geometry design rules, reporting findings with severity and a JSON sidecar. Primary target is SolidWorks (via VBA macro today, pywin32 intended); Siemens NX/NXOpen support exists but is dormant. Use this skill whenever the user is checking, reviewing, or validating a part or assembly for an RF cavity, accelerating structure, resonator, RFQ, buncher, or beamline RF component — including requests like "check this cavity", "is this manufacturable", "review my resonator geometry", "run design rules on this part", or any mention of drainage, trapped volume, multipacting, wall thickness, weld access, or beam pipe cutoff. Also use when extending or debugging the design-rule checks themselves.
 ---
 
 # RF Cavity Design Rule Validation
 
-Check NX models of RF structures against design rules and write findings back onto the
-model as PMI notes so reviewers see them in context.
+Check CAD models of RF structures against geometric design rules and report findings with
+severity, so a reviewer sees what needs attention and why.
+
+## Platform status
+
+Read this first — it determines which half of the repo is live.
+
+| Platform | Status |
+|---|---|
+| **SolidWorks** | **Primary target.** Automation via VBA macro is working and verified. See `references/solidworks-patterns.md`. |
+| SolidWorks via pywin32 | **The intended destination**, not yet working. Failures documented in the same reference. |
+| Siemens NX / NXOpen | **Dormant.** `scripts/` targets it, but has never run — the available NX seat has no NXOpen entitlement. Do not assume it works. |
+
+Working code for SolidWorks lives in `prototypes/solidworks/` as `.bas` macros. It is
+prototype quality and does not yet cover most of the rule table below.
 
 ## The boundary you must not cross
 
@@ -41,38 +54,58 @@ pressure vessels or high-power structures; sign-off is a human responsibility an
 code-compliance one. Every report carries the advisory banner (see Output below) and no
 finding is ever phrased as approval.
 
+## Changing the model requires permission
+
+Reading a model is free. **Changing one is not.** When a finding suggests a parameter should
+change, propose the change and wait for an explicit yes before applying it. State:
+
+- the exact parameter and its current value
+- the proposed new value, with units
+- why the finding motivates it
+- whether it is reversible
+
+Apply exactly what was approved and nothing else, then read the value back to confirm the
+edit took rather than assuming it did. Never bundle an unrequested "while I was in there"
+change alongside an approved one.
+
 ## Workflow
 
 1. **Identify the structure type.** Ask if unclear — superconducting niobium and
-   normal-conducting copper have largely disjoint rule sets. Do not guess from geometry.
+   normal-conducting copper have largely disjoint rule sets. Do not guess from geometry, and
+   do not infer it from an assigned CAD material, which is frequently just a template default.
 2. **Load the matching reference.** `references/srf-niobium.md` or
    `references/normal-conducting-copper.md`. Read only the one that applies.
-3. **Read `references/nxopen-patterns.md`** before writing or modifying any NXOpen code.
-   It covers the session-versus-batch differences and the API signatures that vary by NX
-   release. Skipping it is the most common cause of a script that works interactively and
-   fails in batch.
-4. **Run the checks.** Interactive: `scripts/check_active.py`. Batch:
-   `scripts/check_batch.py`. Both delegate to `scripts/rules/`.
-5. **Write PMI.** Findings attach to the offending face where one is identifiable.
-6. **Report.** Summarise in chat, pointing to the PMI layer.
+3. **Read the platform reference** before writing or modifying automation code:
+   `references/solidworks-patterns.md` for SolidWorks, `references/nxopen-patterns.md` for NX.
+   Both mark every signature with a confidence level. The SolidWorks one also records which
+   approaches have already been tried and failed, so a new attempt starts informed.
+4. **Run the checks.** SolidWorks: the `.bas` macros in `prototypes/solidworks/` — currently
+   `check_geometry.bas` to evaluate, `apply_change.bas` to apply one approved edit.
+5. **Report.** Summarise in chat and point to the written report and JSON sidecar.
 
 ## Rule categories
 
-Shared across structure types, implemented in `scripts/rules/checks.py`:
+The rules are geometric concepts and are platform-independent. Implementation status is not.
 
-| Rule | Catches |
-|---|---|
-| `trapped_volume` | Pockets that won't drain during etch, rinse, or pumpdown |
-| `min_fillet_radius` | Sharp edges, forming limits |
-| `wall_thickness` | Sheet forming feasibility, pressure margin |
-| `parallel_surfaces` | Multipacting-prone constant-gap geometry |
-| `joint_access` | Weld or braze paths without line-of-sight |
-| `beampipe_cutoff` | Fundamental containment and HOM propagation |
-| `port_clearance` | Coupler, tuner, and flange interference |
-| `units_and_material` | Wrong alloy, mm/inch mixups |
+| Rule | Catches | SolidWorks status |
+|---|---|---|
+| `units_and_material` | Wrong alloy, mm/inch mixups | partial — unit consistency and material-family scope |
+| `orphaned_parameter` | Globals that drive no geometry | implemented |
+| `fillet_fit` | Fillet larger than the material envelope | implemented, arithmetic cases only |
+| `min_fillet_radius` | Sharp edges, forming limits | **no sourced threshold** |
+| `wall_thickness` | Sheet forming feasibility, pressure margin | not implemented |
+| `trapped_volume` | Pockets that won't drain during etch, rinse, or pumpdown | not implemented |
+| `parallel_surfaces` | Multipacting-prone constant-gap geometry | not implemented |
+| `joint_access` | Weld or braze paths without line-of-sight | not implemented |
+| `beampipe_cutoff` | Fundamental containment and HOM propagation | not implemented |
+| `port_clearance` | Coupler, tuner, and flange interference | not implemented |
 
 Structure-specific thresholds live in the reference files, not in code. The same rule runs
 with different limits for niobium sheet than for OFE copper.
+
+**A check that cannot run must say so.** Report it as SKIPPED with the reason — "no sourced
+threshold supplied", "needs face interrogation, not implemented" — rather than omitting it.
+Silence reads as a pass.
 
 ## Severity
 
@@ -87,17 +120,14 @@ Use three levels, and mean them:
 Resist inflating severity. A report where everything is BLOCK gets ignored wholesale, which
 is worse than no report.
 
+A corollary that bites in practice: only grade something BLOCK when you can defend it from
+arithmetic or a sourced limit. "This fillet is 50% of the wall thickness" is data, not a
+verdict — reporting the ratio is honest, calling it a failure without a forming limit is not.
+
 ## Output
 
-PMI notes, prefixed `[RF-CHK]`, on a dedicated layer.
-
-**Delete prior `[RF-CHK]` notes before writing new ones.** Reruns otherwise accumulate
-duplicates and the model becomes unreadable within a few passes. `pmi_writer.py` handles
-this; don't bypass it.
-
-Also write a JSON sidecar next to the part. PMI alone can't be diffed between revisions,
-can't feed a dashboard, and requires opening NX to read. The sidecar costs nothing and makes
-the results usable outside the CAD seat.
+A human-readable report and a **JSON sidecar** next to the part. JSON because a report alone
+can't be diffed between revisions, can't feed a dashboard, and requires a CAD seat to read.
 
 Every report opens with:
 
@@ -106,6 +136,12 @@ Every report opens with:
 No RF, thermal, or structural performance is evaluated here.
 Engineer review required. This is not a sign-off.
 ```
+
+**Writing findings back into the model is not implemented for SolidWorks.** The NX design
+used PMI notes on a dedicated layer, prefixed `[RF-CHK]`, deleting prior notes before each
+run so reruns don't accumulate duplicates. No equivalent exists on the SolidWorks side yet
+and the API path is unverified — do not describe the tool as annotating the model until it
+actually does.
 
 ## Provenance
 
@@ -118,9 +154,13 @@ use, the prose explaining them is not. When a threshold has no traceable source,
 
 ## Extending
 
-New rules go in `scripts/rules/checks.py` as a function taking `(part, context)` and
-returning `list[Finding]`. Register via the `@rule` decorator. Keep rules independent — no
-rule should depend on another having run.
+For SolidWorks, add a check as a `Private Sub` in `check_geometry.bas` that calls
+`AddFinding rule, severity, message`. Keep checks independent — no check should depend on
+another having run. Prefer checks that need no threshold (reference analysis, unit
+consistency, arithmetic feasibility) since those can be trusted today.
 
-Thresholds belong in the reference files. If you find yourself hardcoding a number in
-`checks.py`, it belongs in a reference file instead, with a source.
+The NX path in `scripts/rules/checks.py` takes `(part, context)` and returns `list[Finding]`,
+registered via the `@rule` decorator. It is dormant; see Platform status.
+
+Thresholds belong in the reference files, never hardcoded in a check. If you find yourself
+typing a number into check code, it belongs in a reference file instead, with a source.
