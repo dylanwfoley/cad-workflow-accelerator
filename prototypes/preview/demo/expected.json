@@ -1,0 +1,42 @@
+{
+ "about": "The demo preview: what the user sees when they say 'demo preview', and the reference run for checking the preview pipeline still works. Recorded 2026-11-17 from a real run; the real part was not changed.",
+ "artifact": "https://claude.ai/artifact/TMN3LBmxEkrJDyoyjnqb4Z",
+ "model": "C:\\Liu Research\\BC-DF-001-chamber-body.SLDPRT",
+ "parameter": "D1@Fillet1",
+ "value": "4mm",
+ "steps": 4,
+ "expected": {
+  "group": "unbound",
+  "result": "warnings",
+  "states": [
+   {
+    "value": 5.0,
+    "errors": [],
+    "warnings": []
+   },
+   {
+    "value": 4.75,
+    "errors": [],
+    "warnings": []
+   },
+   {
+    "value": 4.5,
+    "errors": [],
+    "warnings": []
+   },
+   {
+    "value": 4.25,
+    "errors": [],
+    "warnings": []
+   },
+   {
+    "value": 4.0,
+    "errors": [],
+    "warnings": [
+     "Sketch21",
+     "Cut-Extrude8"
+    ]
+   }
+  ]
+ }
+}

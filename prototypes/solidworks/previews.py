@@ -9,6 +9,10 @@ geometry.
     python previews.py add    <model path> <artifact url> "<what the change was>"
     python previews.py list   <model path> [--all]
     python previews.py purged <model path> <artifact url>
+    python previews.py demo   <model path> <artifact url>   mark as the protected demo
+
+A preview marked demo is the one opened when the user says "demo preview". Purging never
+offers it, and `purged` refuses it.
 
 This script CANNOT delete an artifact. Deleting happens through Claude's Artifact tool
 (action "delete"), which asks the user to confirm each one. The purge flow in SKILL.md is:
@@ -60,11 +64,26 @@ def main(argv):
         print(f"recorded in {p}")
     elif cmd == "list":
         show = entries if "--all" in argv else [e for e in entries if e["status"] == "live"]
-        print(json.dumps({"registry": p, "previews": show}, indent=1))
+        print(json.dumps({"registry": p,
+                          "demo": [e for e in show if e.get("demo")],
+                          "purgeable": [e for e in show if not e.get("demo")]}, indent=1))
+    elif cmd == "demo" and len(argv) == 3:
+        hit = [e for e in entries if e["url"] == argv[2]]
+        if not hit:
+            sys.exit(f"{argv[2]} is not in {p}")
+        for e in entries:
+            e.pop("demo", None)
+        for e in hit:
+            e["demo"] = True
+        save(p, entries)
+        print(f"marked as the demo preview in {p}")
     elif cmd == "purged" and len(argv) == 3:
         hit = [e for e in entries if e["url"] == argv[2]]
         if not hit:
             sys.exit(f"{argv[2]} is not in {p}")
+        if any(e.get("demo") for e in hit):
+            sys.exit("That is the demo preview; it is never purged. Unmark it first by "
+                     "marking a different preview as the demo.")
         for e in hit:
             e["status"], e["purged"] = "purged", now
         save(p, entries)

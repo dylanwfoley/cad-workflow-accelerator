@@ -1,6 +1,6 @@
 ---
 name: cad-workflow-accelerator
-description: CAD Workflow Accelerator. Work with CAD models through their native APIs — open, inspect, and (within a user-set edit policy) change parts, assemblies, and drawings. Reads feature trees, sketches, equations and global variables, linked equation files, library features, file dependency and where-used trees, and suppression state. Changes are made on a test copy first, previewed as an animated 3D artifact, and committed to the real model only after approval; rebuild failures are traced to the feature and sketch geometry responsible. Target platform is SolidWorks via pywin32. Use whenever the user wants to read, audit, query, or change a CAD file or model programmatically — "read the feature tree", "what does this part depend on", "what drives this dimension", "change this parameter", "why won't this rebuild", "tap into the SolidWorks API", "purge the previews", or any .SLDPRT/.SLDASM/.SLDDRW path.
+description: CAD Workflow Accelerator. Work with CAD models through their native APIs — open, inspect, and (within a user-set edit policy) change parts, assemblies, and drawings. Reads feature trees, sketches, equations and global variables, linked equation files, library features, file dependency and where-used trees, and suppression state. Changes are made on a test copy first, previewed as an animated 3D artifact, and committed to the real model only after approval; rebuild failures are traced to the feature and sketch geometry responsible. Target platform is SolidWorks via pywin32. Use whenever the user wants to read, audit, query, or change a CAD file or model programmatically — "read the feature tree", "what does this part depend on", "what drives this dimension", "change this parameter", "why won't this rebuild", "tap into the SolidWorks API", "purge the previews", "demo preview", or any .SLDPRT/.SLDASM/.SLDDRW path.
 ---
 
 # CAD Workflow Accelerator
@@ -141,7 +141,17 @@ screenshots need `CHROMIUM` set to a Chrome or Chromium binary (set in the user'
 Before publishing geometry from a project you haven't published from before, ask: some
 designs are confidential or export-controlled, and a preview carries the part's shape.
 
-**Purging.** When the user asks to purge previews: `previews.py list <model>` → show them →
+**Demo preview.** When the user says "demo preview", open the demo with the Artifact tool
+(`action: "open"`, the `artifact` URL in `prototypes/preview/demo/expected.json`): BC-DF-001
+Fillet1 5 → 4 mm. Don't rebuild or republish it unless asked. To check that the preview
+pipeline still works (after changing any preview code, or when asked to validate it), run
+`python prototypes/preview/validate_demo.py`. It re-runs the demo on a test copy, compares
+every step with the recorded run, and loads the page under an artifact-like security policy.
+Report each PASS/FAIL; a mismatch means either the code or the demo part changed, so say
+which you think it is rather than updating `expected.json` on your own.
+
+**Purging.** The demo is never purged: `previews.py list` shows it apart from the purgeable
+ones and `previews.py purged` refuses it. When the user asks to purge previews: `previews.py list <model>` → show them →
 for each one they pick, call the Artifact tool with `action: "delete"` and the URL (the user
 confirms each) → `previews.py purged <model> <url>`. A deleted preview can't be recovered. Only
 delete previews the user named or asked to purge.
