@@ -132,11 +132,36 @@ BC-DF-001 fails from 5.5 mm, not just at 6).
 `<page dir>/index.html` with the Artifact tool (icon `cube`), then `previews.py add`.
 
 The page follows the **teardown** skill's rules (one input drives everything, readouts and
-geometry from the same manifest, one accent, an idle tour that hands control over on touch);
-read that skill before changing the page's design. Use **anatomy** only for explanatory
-figures (e.g. a troubleshooting diagram), never for a faithful picture of the user's part, and
-never run its `publish.mjs`: that pushes to a public gallery. Teardown's own renders and
-screenshots need `CHROMIUM` set to a Chrome or Chromium binary (set in the user's settings).
+geometry from the same manifest, one accent, an idle tour that hands control over on touch).
+Those rules are already built into `prototypes/preview/template.html`, so a normal preview
+does not load teardown. Invoke the teardown skill when:
+
+- changing the preview page's design, or
+- the user asks for a film, a video, or a full teardown-style simulator of a change.
+
+Use **anatomy** only for explanatory figures (e.g. a troubleshooting diagram), never for a
+faithful picture of the user's part, and never run its `publish.mjs`: that pushes to a public
+gallery. Teardown's own renders and screenshots need `CHROMIUM` set to a Chrome or Chromium
+binary (set in the user's settings).
+
+## External skills and licences
+
+The user relies on several external skills, installed in `~/.claude/skills`: teardown (MIT),
+anatomy (MIT), Emil Kowalski's skills (MIT), arena (MIT) and impeccable (Apache 2.0). Use them
+freely: reading their instructions, following their design advice and running their installed
+tools copies nothing into the user's work. Their code is another matter:
+
+- **Never copy an external skill's files or code into this repo** unless its copyright and
+  licence notice comes with it. For Apache 2.0 code, also note any changes made to it.
+- **Outputs that inline a skill's code carry its notice.** Teardown's build inlines its runtime
+  kit into the pages it makes, and anatomy's pages can inline anatomy's kit. Any such page that
+  is published, shared or committed must include that skill's MIT notice (copyright line plus
+  licence text, from the skill's `LICENSE` file). The accelerator's own previews use neither
+  kit and need no notice.
+- **Using a skill's installed tools at runtime is fine** (e.g. `check_page.cjs` loading the
+  Playwright that teardown installed). Don't vendor those packages into the repo.
+
+When unsure whether something counts as copying, say so and ask the user rather than guessing.
 
 Before publishing geometry from a project you haven't published from before, ask: some
 designs are confidential or export-controlled, and a preview carries the part's shape.
