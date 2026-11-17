@@ -23,8 +23,10 @@ from __future__ import annotations
 
 import datetime as dt
 import json
+import math
 import os
 import shutil
+import struct
 import sys
 
 from cad_policy import classify, decide, load_policy
@@ -33,11 +35,62 @@ from edit_dimension import SET_THIS_CONFIGURATION, UNIT_TO_SI, parse_value
 from sw_connect import connect, open_doc, typed
 
 
-def export_glb(mod, model, path: str) -> None:
-    ext = typed(mod, model.Extension, "IModelDocExtension")
-    ok, err, warn = ext.SaveAs(path, 0, 1 | 2, None, 0, 0)  # Silent | Copy: export only
-    if not ok or not os.path.isfile(path):
-        raise RuntimeError(f"GLB export failed: error={err} warning={warn}")
+def export_glb(mod, model, path: str) -> int:
+    """Write the part's solid bodies to a GLB (metres, part coordinates) and return the
+    triangle count.
+
+    Built from IFace2.GetTessTriangles, not SolidWorks' own glTF export. That exporter
+    proved unreliable through the API (2026-11-17): it writes the ACTIVE document rather
+    than the one it's called on, only the selection if anything is selected, and at
+    unpredictable times an empty mesh because the model hadn't been drawn yet. Its STL
+    export works but shifts geometry into positive space. GetTessTriangles gives model
+    coordinates directly, and the result is checked against the bodies' bounding box.
+    """
+    model.ForceRebuild3(False)
+    bodies = mod.IPartDoc(model._oleobj_).GetBodies2(0, True) or []  # visible solid bodies
+    coords, lo, hi = [], [math.inf] * 3, [-math.inf] * 3
+    box_lo, box_hi = [math.inf] * 3, [-math.inf] * 3
+    for bdy in bodies:
+        body = typed(mod, bdy, "IBody2")
+        bb = body.GetBodyBox()
+        for k in range(3):
+            box_lo[k] = min(box_lo[k], bb[k]); box_hi[k] = max(box_hi[k], bb[k + 3])
+        for f in body.GetFaces() or []:
+            t = typed(mod, f, "IFace2").GetTessTriangles(True) or ()
+            coords.extend(t)
+    if not coords:
+        raise RuntimeError(f"No triangles for {model.GetTitle()}; nothing to export")
+    for i in range(0, len(coords), 3):
+        for k in range(3):
+            lo[k] = min(lo[k], coords[i + k]); hi[k] = max(hi[k], coords[i + k])
+    # The mesh must fill the bodies' box (GetBodyBox can be slightly loose, hence 0.5 mm)
+    if any(abs(lo[k] - box_lo[k]) > 5e-4 or abs(hi[k] - box_hi[k]) > 5e-4 for k in range(3)):
+        raise RuntimeError(f"Mesh box {lo}..{hi} doesn't match body box {box_lo}..{box_hi}")
+    _write_glb(path, coords, lo, hi, model.GetTitle())
+    return len(coords) // 9
+
+
+def _write_glb(path: str, coords, lo, hi, name: str) -> None:
+    """Minimal GLB: one mesh of unindexed triangles, positions only (the page computes normals)."""
+    data = struct.pack(f"<{len(coords)}f", *coords)
+    gltf = {
+        "asset": {"version": "2.0", "generator": "cad-workflow-accelerator"},
+        "scene": 0, "scenes": [{"nodes": [0]}],
+        "nodes": [{"mesh": 0, "name": name}],
+        "meshes": [{"primitives": [{"attributes": {"POSITION": 0}}]}],
+        "accessors": [{"bufferView": 0, "componentType": 5126, "count": len(coords) // 3,
+                       "type": "VEC3", "min": lo, "max": hi}],
+        "bufferViews": [{"buffer": 0, "byteLength": len(data)}],
+        "buffers": [{"byteLength": len(data)}],
+    }
+    js = json.dumps(gltf, separators=(",", ":")).encode()
+    js += b" " * (-len(js) % 4)
+    data += b"\0" * (-len(data) % 4)
+    total = 12 + 8 + len(js) + 8 + len(data)
+    with open(path, "wb") as fh:
+        fh.write(struct.pack("<4sII", b"glTF", 2, total))
+        fh.write(struct.pack("<I4s", len(js), b"JSON") + js)
+        fh.write(struct.pack("<I4s", len(data), b"BIN\0") + data)
 
 
 def set_value(mod, model, item, value_si: float, number: float, unit: str) -> None:

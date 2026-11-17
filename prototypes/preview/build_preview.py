@@ -28,15 +28,24 @@ def build(states_dir: str, page_dir: str) -> str:
     with open(os.path.join(states_dir, "manifest.json")) as fh:
         manifest = json.load(fh)
     os.makedirs(page_dir, exist_ok=True)
-    # Artifacts don't serve .glb files, so embed each state as a data: URI.
-    # three.js's loader decodes data: URIs itself, without a network request.
+    # Artifacts don't serve .glb files, so embed the geometry as data: URIs; the page
+    # decodes them itself (the artifact's security policy blocks fetch() of data: URIs).
+    # A state has either "file" or "files": [{"file": ..., "offset": [x, y, z] mm}], and the
+    # same file used by several states is embedded once per use.
+    def embed(name):
+        with open(os.path.join(states_dir, name), "rb") as fh:
+            return "data:model/gltf-binary;base64," + base64.b64encode(fh.read()).decode()
+
     for s in manifest["states"]:
-        with open(os.path.join(states_dir, s["file"]), "rb") as fh:
-            s["file"] = "data:model/gltf-binary;base64," + base64.b64encode(fh.read()).decode()
+        if "files" in s:
+            for f in s["files"]:
+                f["file"] = embed(f["file"])
+        else:
+            s["file"] = embed(s["file"])
 
     part = os.path.splitext(manifest["part"])[0]
     short = part.split("-chamber")[0] if part.startswith("BC-") else part
-    title = f"{short} {manifest['parameter'].split('@')[-1]} Change"
+    title = manifest.get("title") or f"{short} {manifest['parameter'].split('@')[-1]} Change"
 
     with open(os.path.join(HERE, "template.html"), encoding="utf-8") as fh:
         page = fh.read()

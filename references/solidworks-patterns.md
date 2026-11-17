@@ -202,3 +202,34 @@ model.ListExternalFileReferencesCount(True)           # bool arg REQUIRED, else 
   documents and keep the ones that list the target. The answer only covers the folders scanned.
 - `GetDocumentDependencies2` lists dependency paths whether or not the file exists there;
   check existence yourself.
+
+---
+
+## 9. Building features and checking fit (pywin32)
+
+All **VERIFIED** 2026-11-17 building the Arduino tray rails on a BC-DF-001 test copy and a
+new tray part (`prototypes/solidworks/feature_ops.py`).
+
+- **Draw sketches in model coordinates.** Get `ISketch.ModelToSketchTransform` from the active
+  sketch and push each model point through it (`IMathUtility.CreatePoint` →
+  `MultiplyTransform`). Then the plane's own sketch axes never matter. Set
+  `SketchManager.AddToDB = True` while drawing so nothing snaps or gains relations.
+- **`InsertRefPlane` returns the `IRefPlane`, not the feature.** Rename the plane through
+  `FeatureByPositionReverse(0)`; setting `.Name` on the return value fails with Type mismatch.
+- **Cut direction:** an unreversed `FeatureCut4` from a plane offset along +Z cut **toward −Z**.
+  Don't assume it: measure the removed volume against what you expect, as `build_tray.py` does.
+- **Don't use SolidWorks' glTF export from the API.** It writes the ACTIVE document whatever
+  document `Extension.SaveAs` is called on, only the selection if anything is selected, and at
+  unpredictable moments an empty mesh (no primitives) because the model hasn't been drawn yet;
+  activation, redraws, retries and message pumping didn't make it reliable. STL export is reliable
+  but shifts geometry into positive space. `preview_states.export_glb` instead writes the GLB
+  itself from `IFace2.GetTessTriangles(True)` (metres, part coordinates) and checks the mesh
+  against `GetBodyBox`.
+- **Interference:** `IBody2.Operations2(15901, tool, 0)` is intersect in this version (the
+  `150xx` values return nothing). The **tool body is consumed**, so intersect fresh `Copy()`s
+  every time, and move the copy with `ApplyTransform` for slide positions. Always run a sanity
+  case that must overlap (a shifted copy of the same body) before trusting a zero.
+- **Sketch outlines must not share edges.** Two rectangles touching along a line make the
+  sketch invalid and the extrude fails; draw one closed outline (e.g. a U for three walls).
+- **New parts:** `sw.GetUserPreferenceStringValue(8)` gives the default part template (here
+  SOLIDWORKS 2026's `Part.prtdot`); `NewDocument(template, 0, 0, 0)`.

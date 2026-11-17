@@ -90,6 +90,13 @@ Every change, including `allow` ones, goes through a test copy first.
    Saving is a separate yes.
 8. **Clean up.** Close the copy without saving and delete it.
 
+**Adding features or new parts** (an `other_changes` ask): build them on the test copy with
+`feature_ops.Builder` (offset planes, sketches drawn in model coordinates, extrudes, cuts).
+Check every feature by its position and its added or removed volume, not just a clean rebuild.
+For parts that move or fit together, check interference with `IBody2.Operations2(15901, …)` on
+fresh body copies, including a sanity case that must collide. Model a new part in the host
+part's coordinates so the preview can place it directly; see the patterns reference, section 9.
+
 ## Troubleshooting a failed rebuild
 
 Work down this ladder and report what each step found:

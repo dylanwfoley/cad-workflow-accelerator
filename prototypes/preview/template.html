@@ -142,7 +142,7 @@ dd { margin: 0; font-family: var(--mono); font-size: 12.5px; overflow-wrap: anyw
           <span><i class="sw model"></i>Unmoved (within 0.02 mm)</span>
           <span><i class="sw ghost"></i>Outline of the current part</span>
         </div>
-        <p class="note">Every step is a real export from a SolidWorks test copy. Nothing in between is interpolated.</p>
+        <p class="note" id="keynote">Every step is a real export from a SolidWorks test copy. Nothing in between is interpolated.</p>
       </section>
     </aside>
   </div>
@@ -162,19 +162,25 @@ const fmt = (v) => Number(v).toFixed(2).replace(/\.?0+$/, (m) => (m.startsWith('
 
 // ---------- text from the manifest (same source as the geometry)
 $('eyebrow').textContent = `${M.part} · change preview on a test copy`;
-$('headline').innerHTML = `${M.parameter} <span class="arrow">${fmt(M.from)} → ${fmt(M.to)}</span>${M.unit}`;
+// Optional manifest fields for previews that aren't a single value sweep (e.g. an added
+// feature or part): headline, scrub_title, label per state, details, keynote.
+const lab = (s) => s.label ?? fmt(s.value);
+if (M.headline) $('headline').textContent = M.headline;
+else $('headline').innerHTML = `${M.parameter} <span class="arrow">${fmt(M.from)} → ${fmt(M.to)}</span>${M.unit}`;
+if (M.scrub_title) $('h-value').textContent = M.scrub_title;
+if (M.keynote) $('keynote').textContent = M.keynote;
 const verdictText = { clean: 'Rebuilds cleanly', warnings: 'Rebuilds with warnings', fails: 'Rebuild fails' }[M.result];
 $('verdict').textContent = verdictText; $('verdict').className = `verdict v-${M.result}`;
 $('unit').textContent = M.unit;
 $('scrub').max = N;
 $('ticks').innerHTML = M.states.map(s =>
-  `<span class="${s.errors.length ? 'bad' : s.warnings.length ? 'warn' : ''}">${fmt(s.value)}</span>`).join('');
+  `<span class="${s.errors.length ? 'bad' : s.warnings.length ? 'warn' : ''}">${lab(s)}</span>`).join('');
 const dd = (k, v) => `<dt>${k}</dt><dd>${v}</dd>`;
-$('details').innerHTML =
+$('details').innerHTML = M.details ? M.details.map(([k, v]) => dd(k, v)).join('') :
   dd('Parameter', M.parameter) + dd('Feature', M.feature || '—') + dd('Edit group', M.group.replace(/_/g, ' ')) +
   dd('Policy', M.decision) + dd('Real model', 'unchanged') + dd('Exported states', M.states.length);
 $('titleblock').innerHTML = [
-  ['Part', M.part], ['Parameter', M.parameter], ['Units', M.unit], ['Made', M.made.replace('T', ' ')],
+  ['Part', M.part], ['Change', M.parameter], ['Units', M.unit || 'mm'], ['Made', M.made.replace('T', ' ')],
   ['Source', 'SolidWorks test copy'],
 ].map(([k, v]) => `<div><small>${k}</small><b>${v}</b></div>`).join('');
 $('footnote').textContent = 'To apply this change to the real part, approve it in the chat with Claude. Saving is a separate step.';
@@ -186,8 +192,8 @@ function showStatus(i) {
   else if (s.warnings.length) html = `<span class="chip warn">Rebuilds with warnings</span><ul>${s.warnings.map(f => `<li>${f}</li>`).join('')}</ul>`;
   else html = `<span class="chip ok">Rebuilds cleanly</span>`;
   $('status').innerHTML = html;
-  $('value').textContent = fmt(s.value);
-  $('stateTag').textContent = i === 0 ? `current part · ${fmt(s.value)} ${M.unit}` : `step ${i} of ${N} · ${fmt(s.value)} ${M.unit}`;
+  $('value').textContent = lab(s);
+  $('stateTag').textContent = i === 0 ? `current part · ${lab(s)} ${M.unit}` : `step ${i} of ${N} · ${lab(s)} ${M.unit}`;
 }
 
 // ---------- 3D
@@ -260,12 +266,24 @@ function deviationField(baseGeo) {
 }
 let devScale = 1e-4;
 
-function geometryOf(gltf) {
+// One state can combine several files (e.g. a part plus an added part), each optionally
+// placed by `matrix` (row-major 4x4, translation in mm: e.g. a part turned 180 degrees) and
+// then moved by `offset` in mm (a sliding tray). Rigid moves are exact, not interpolation.
+function geometryOf(gltfs) {
   const parts = [];
-  gltf.scene.updateMatrixWorld(true);
-  gltf.scene.traverse(o => {
-    if (o.isMesh) { const g = o.geometry.clone().applyMatrix4(o.matrixWorld); parts.push(g.index ? g.toNonIndexed() : g); }
-  });
+  for (const [gltf, f] of gltfs) {
+    gltf.scene.updateMatrixWorld(true);
+    const move = new THREE.Matrix4();
+    if (f.matrix) {
+      const a = f.matrix.slice();
+      [3, 7, 11].forEach(i => (a[i] /= 1000));
+      move.set(...a);
+    }
+    move.premultiply(new THREE.Matrix4().makeTranslation(...(f.offset || [0, 0, 0]).map(v => v / 1000)));
+    gltf.scene.traverse(o => {
+      if (o.isMesh) { const g = o.geometry.clone().applyMatrix4(o.matrixWorld).applyMatrix4(move); parts.push(g.index ? g.toNonIndexed() : g); }
+    });
+  }
   let count = parts.reduce((n, g) => n + g.attributes.position.count, 0);
   const pos = new Float32Array(count * 3); let off = 0;
   for (const g of parts) { pos.set(g.attributes.position.array, off); off += g.attributes.position.array.length; }
@@ -287,7 +305,9 @@ async function load() {
     return out.buffer;
   };
   const parse = (buf) => new Promise((ok, fail) => loader.parse(buf, '', ok, fail));
-  const geos = await Promise.all(M.states.map(s => parse(bytesOf(s.file)).then(geometryOf)));
+  const filesOf = (s) => s.files || [{ file: s.file }];
+  const geos = await Promise.all(M.states.map(s =>
+    Promise.all(filesOf(s).map(f => parse(bytesOf(f.file)).then(g => [g, f]))).then(geometryOf)));
   const distance = deviationField(geos[0]);
   const MOVED = 2e-5; // 0.02 mm: below this, tessellation noise rather than a real change
   changedBox = new THREE.Box3();

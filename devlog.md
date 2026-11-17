@@ -29,3 +29,18 @@ Testing that on Fillet1 was the most interesting part of the day. Changing it fr
 Lessons: an API answer that comes back empty isn't the same as "nothing there"; a clean rebuild after a manual fix can still hide missing geometry; and SolidWorks started through the API runs invisibly, which confused me when I heard the error sound with no window open. Also, don't click Edit Feature while a script is changing the same model.
 
 Next up: run the final approval step (applying an approved change to the real part and checking it matches the test copy) on a real change, and commit everything from today.
+
+# 11/17 (later), First New Feature: the Arduino Tray
+The project uses an Arduino Uno R3 to convert the DHT22's digital humidity readings to analog for the datalogger, so I ran the whole workflow on something real: a sliding tray for the Uno on the chamber body.
+
+Before designing anything, Claude read the assembly to see where things sat, and we had to agree on terms. In the assembly, Z is the chamber axis; in the part file, Y is. I thought the bare wall was -Y, but the geometry showed -Y is the one cut for the lid and +Y is bare. Worth checking instead of assuming.
+
+The design went through three rounds. First, a flat tray with standoffs, sliding on two L-rails with an end stop. Then I asked for perimeter walls with the board hanging upside-down from an outer panel instead of sitting on the plate in the rails. That exposed two problems: a closed one-piece box has no way to get the board in, so the back became open, and the old 62 mm plate left 51 mm inside the walls for a 53.4 mm board, so the rail channel was widened to 72.6 mm. Last, I edited the tray myself in SolidWorks (access opening in the rail plate, a back wall with a wire slot, front vents, standoffs and insert holes redone) and asked to flip the pull side to -X. Since the tray is symmetric across the channel, Claude turned my saved part 180 degrees instead of remodeling it, and moved the end stop to the +X end.
+
+Everything ran on test copies first, with a preview after each round. Each feature was checked by position and by the exact volume it added or removed, and the tray was checked for interference at every slide position from fully in to 90 mm out. I approved it, the rails went onto the real BC-DF-001 and matched the test copy exactly, and the saved file left the linked DIMENSIONS.txt on Box untouched.
+
+The bugs were the interesting part. The first interference check returned zero for everything, including a sanity check that should have collided, because the operation code was wrong. The wire slot first cut in the wrong direction, caught only because its removed volume was half what it should be. SolidWorks' own 3D export turned out to be unreliable from a script: it exported whichever document was active, only what was selected, and sometimes an empty model depending on whether SolidWorks had drawn the part yet. Previews now build their 3D files straight from the solid model's triangles and check them against the part's bounding box.
+
+Lesson: a check that returns "fine" means nothing until it has also been shown to fail when it should.
+
+Next up: add the tray to the assembly, and decide whether the tray's wires route around the +X corner or need a better path to the datalogger.
