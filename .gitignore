@@ -4,15 +4,7 @@ __pycache__/
 *.egg-info/
 .venv/
 
-# NX artifacts -- never commit these
-*.prt
-*.prt.*
-*.dpv
-*.jrn
-*_rfchk.json
-nx_journal*.log
-
-# SolidWorks model files -- never commit these, same export-control reasoning
+# CAD model files -- never commit these (size, and they may be confidential)
 *.SLDPRT
 *.SLDASM
 *.SLDDRW
@@ -20,10 +12,12 @@ nx_journal*.log
 *.sldasm
 *.slddrw
 
-# Check output
-rf_check_*.json
-rf_check_*.txt
-rf_apply_*.txt
+# Macro output -- written next to the part
+*_cadapply.txt
+
+# Per-project files the skill writes next to the user's parts
+cad-edit-policy.json
+cad-previews.json
 
 # Packaged skill (build artifact)
 *.skill

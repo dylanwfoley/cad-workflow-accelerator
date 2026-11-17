@@ -22,7 +22,7 @@ Sub main()
     Set swModel = swApp.ActiveDoc
 
     If swModel Is Nothing Then
-        MsgBox "No active document. Open the pillbox cavity part first."
+        MsgBox "No active document. Open a part first."
         Exit Sub
     End If
 

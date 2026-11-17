@@ -1,8 +1,8 @@
-# SolidWorks API patterns for design rule checking
+# SolidWorks API patterns
 
 Read this before writing or changing any SolidWorks automation in this skill.
 
-Confidence levels follow the same convention as `nxopen-patterns.md`:
+Confidence levels:
 **VERIFIED** means it was executed successfully against a real part in this project and the
 result observed. **VERIFY** means plausible but untested here — confirm before trusting it.
 Nothing in this file is marked VERIFIED unless a run actually produced the stated behaviour.
@@ -16,25 +16,29 @@ Nothing in this file is marked VERIFIED unless a run actually produced the state
 5. Editing parameters
 6. Units
 7. Output
+8. Dependencies (pywin32)
 
 ---
 
 ## 1. Transport: VBA macro vs. external Python
 
-Two ways to drive SolidWorks. Only one of them currently works here.
+Two ways to drive SolidWorks. Both work.
 
 | | VBA macro (in-process) | Python + pywin32 (external) |
 |---|---|---|
-| Status | **VERIFIED** working | **blocked**, see below |
+| Status | **VERIFIED** working | **VERIFIED** working since 2026-09-22 |
 | Entry point | `Tools > Macro > New`, run with F5 | `win32com.client` |
-| Type resolution | automatic, no setup | requires makepy/gencache, unreliable here |
-| Long-term intent | stopgap | **the goal** — more robust, scriptable outside the CAD seat |
+| Type resolution | automatic, no setup | `gencache.EnsureModule` by LIBID + manual re-wrapping |
+| Role | fallback | **primary** — runs outside the CAD seat |
 
-**VBA is a compromise, not the destination.** The intent is for automation to run externally
-via pywin32 so checks can be driven without a human in the SolidWorks UI. That path is not
-working yet; the failures are recorded here so the next attempt starts informed.
+**The working pywin32 pattern** (see `prototypes/solidworks/sw_connect.py` and
+`mcp-server/solidworks_com.py`): connect with dynamic `Dispatch("SldWorks.Application")`, get
+the generated module with `gencache.EnsureModule('{83A33D31-27C5-11CE-BFD4-00400513BB57}', 0, 33, 0)`,
+and build typed wrappers from the raw pointer: `mod.IModelDoc2(obj._oleobj_)`. Passing `obj`
+instead of `obj._oleobj_` fails on first call with `AttributeError: <unknown>.InvokeTypes`.
+Re-wrap every generically typed return value the same way. **VERIFIED.**
 
-What went wrong with pywin32:
+What went wrong with the naive approaches (kept so nobody retries them):
 
 - Plain `win32com.client.Dispatch` produces a late-bound object where **zero-argument methods
   are ambiguous with properties**. `model.GetPathName()` raised
@@ -49,8 +53,7 @@ What went wrong with pywin32:
   `{83A33D31-27C5-11CE-BFD4-00400513BB57}`, v33.0). Clearing the `gen_py` cache did not help.
 
 None of this is a licensing problem — COM connectivity itself worked, and a real call
-(`GetPathName`) returned a correct result. Contrast with NX on the same machine, where the
-NXOpen entitlement is genuinely absent and `Journal > Play` fails before any code runs.
+(`GetPathName`) returned a correct result.
 
 Practical note for either transport: **write results to a file**, not to a MsgBox or the
 Immediate window. A file can be read back and diffed; a dialog cannot.
@@ -100,7 +103,7 @@ Type names observed on a simple revolved part: `ProfileFeature` (sketch), `Revol
 
 ## 4. Equations and global variables
 
-Equations are the SolidWorks analogue of NX expressions, and the most reliable handle on a
+Equations are the most reliable handle on a
 model's parameters. Drive sketch dimensions from named globals and the whole model becomes
 scriptable.
 
@@ -167,10 +170,35 @@ them explicitly, over trusting `Value` to mean anything in particular.
 
 ## 7. Output
 
-The JSON sidecar is the portable output and works today. **VERIFIED**: writing both a
-human-readable report and a JSON file from VBA with `Open`/`Print #`/`Close`.
+Write results to a JSON file, then summarise. **VERIFIED** from VBA (`Open`/`Print #`/`Close`)
+and Python. Writing notes or annotations back onto the model is **not implemented** and the
+API path is unverified.
 
-There is no SolidWorks equivalent of NX PMI notes implemented here. Annotating findings back
-onto the model — the in-CAD half of what this skill is meant to do — is **not implemented and
-the API path is unverified**. Do not describe the tool as writing findings into the model
-until that is actually built and run.
+---
+
+## 8. Dependencies (pywin32)
+
+All **VERIFIED** 2026-11-17 against a part with a linked equation file and a library
+feature, and against its parent assembly.
+
+**No single call returns the full dependency tree.** On that part `GetDocumentDependencies2`
+returned nothing and `ListExternalFileReferencesCount(True)` returned 0, yet the part was
+driven by an external equation file and contained a library feature. Check all four:
+
+```python
+sw.GetDocumentDependencies2(path, True, True, False)   # flat [name, path, name, path, ...]
+                                                       # works on unopened files
+em.LinkToFile, em.FilePath                             # IEquationMgr: linked .txt equations
+mod.ILibraryFeatureData(feat.GetDefinition()._oleobj_).LibraryPart   # on each LibraryFeature
+model.ListExternalFileReferencesCount(True)           # bool arg REQUIRED, else 'Type mismatch'
+```
+
+- `ILibraryFeatureData` has no `Path` property; the source file is `LibraryPart`.
+  `LinkToLibraryPart = False` means the geometry was copied in, so edits to the .SLDLFP do
+  not propagate to the part.
+- The linked equation file path is absolute and may be nowhere near the part. A same-named
+  `.txt` next to the part is not evidence of what the part uses — read `FilePath`.
+- **Where used** has no API without PDM. Run `GetDocumentDependencies2` on candidate parent
+  documents and keep the ones that list the target. The answer only covers the folders scanned.
+- `GetDocumentDependencies2` lists dependency paths whether or not the file exists there;
+  check existence yourself.

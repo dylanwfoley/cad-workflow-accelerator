@@ -1,166 +1,171 @@
 ---
-name: rf-cavity-validation
-description: Validate CAD models of RF accelerating structures against manufacturability, cleanability, and RF-geometry design rules, reporting findings with severity and a JSON sidecar. Primary target is SolidWorks (via VBA macro today, pywin32 intended); Siemens NX/NXOpen support exists but is dormant. Use this skill whenever the user is checking, reviewing, or validating a part or assembly for an RF cavity, accelerating structure, resonator, RFQ, buncher, or beamline RF component — including requests like "check this cavity", "is this manufacturable", "review my resonator geometry", "run design rules on this part", or any mention of drainage, trapped volume, multipacting, wall thickness, weld access, or beam pipe cutoff. Also use when extending or debugging the design-rule checks themselves.
+name: cad-workflow-accelerator
+description: CAD Workflow Accelerator. Work with CAD models through their native APIs — open, inspect, and (within a user-set edit policy) change parts, assemblies, and drawings. Reads feature trees, sketches, equations and global variables, linked equation files, library features, file dependency and where-used trees, and suppression state. Changes are made on a test copy first, previewed as an animated 3D artifact, and committed to the real model only after approval; rebuild failures are traced to the feature and sketch geometry responsible. Target platform is SolidWorks via pywin32. Use whenever the user wants to read, audit, query, or change a CAD file or model programmatically — "read the feature tree", "what does this part depend on", "what drives this dimension", "change this parameter", "why won't this rebuild", "tap into the SolidWorks API", "purge the previews", or any .SLDPRT/.SLDASM/.SLDDRW path.
 ---
 
-# RF Cavity Design Rule Validation
+# CAD Workflow Accelerator
 
-Check CAD models of RF structures against geometric design rules and report findings with
-severity, so a reviewer sees what needs attention and why.
+Speed up CAD work by driving the CAD software through its API: read, audit and change a
+model from outside the CAD UI, with every change tried on a copy, previewed, and approved
+first. Scripts live in `prototypes/solidworks/`; each takes a file path and writes JSON.
+Before writing or changing any SolidWorks automation, read `references/solidworks-patterns.md`:
+it marks every call VERIFIED or VERIFY and records the approaches that failed.
 
-## Platform status
+## Before touching SolidWorks
 
-Read this first — it determines which half of the repo is live.
+- **Check whether SolidWorks is running.** If it isn't, say so before connecting: connecting
+  starts it, takes a while, and an API-started SolidWorks is **invisible** until you set
+  `Visible = True`. Make it visible, or quit it when done. Never leave a hidden instance running.
+- **Ask the user to keep their hands off SolidWorks while a script changes a model.** An open
+  Edit Feature panel or other UI command makes API changes fail or act on a half-edited
+  feature, and the failure looks like a geometry problem.
+- Connect with the pattern in `sw_connect.py`: dynamic `Dispatch`, then
+  `gencache.EnsureModule` by LIBID, then wrap every object from its raw pointer
+  (`mod.IModelDoc2(obj._oleobj_)`). Naive `Dispatch` / `EnsureDispatch` don't work here.
+- Open read-only unless making an approved change. Reuse a document the user already has open.
 
-| Platform | Status |
-|---|---|
-| **SolidWorks** | **Primary target.** Automation via VBA macro is working and verified. See `references/solidworks-patterns.md`. |
-| SolidWorks via pywin32 | **The intended destination**, not yet working. Failures documented in the same reference. |
-| Siemens NX / NXOpen | **Dormant.** `scripts/` targets it, but has never run — the available NX seat has no NXOpen entitlement. Do not assume it works. |
+## Reading
 
-Working code for SolidWorks lives in `prototypes/solidworks/` as `.bas` macros. It is
-prototype quality and does not yet cover most of the rule table below.
-
-## The boundary you must not cross
-
-This skill checks **geometry**. It cannot evaluate RF or thermal performance.
-
-Never state or imply a conclusion about any of the following from geometry alone:
-
-- Peak surface electric field, peak surface magnetic field
-- Q₀, R/Q, shunt impedance, geometry factor
-- HOM spectrum, trapped mode identification, damping adequacy
-- Thermal gradients, quench margin, cryogenic heat load
-- Lorentz force detuning, df/dp pressure sensitivity, microphonic response
-
-These require an EM or thermal solve. If asked about them without solver output present,
-say the quantity is unknown and explain what solve would produce it. Do not estimate from
-similar cavities, do not scale from published designs, and do not describe a geometry as
-having "acceptable fields" or "low multipacting risk."
-
-The reason this matters more than anything else in the skill: a plausible-sounding field
-estimate is indistinguishable from a real one in a review meeting, and the person reading
-it may not have the background to catch it. Geometric findings are verifiable. Invented
-field numbers are not. Unsolved means unknown.
-
-What the skill *can* do is flag geometry that is **prone** to a problem — parallel wall
-pairs are multipacting-prone, small radii in a high-field region are emission-prone — and
-say explicitly that confirming it requires a solve.
-
-## Advisory status
-
-Output flags candidates for engineer review. It never clears a design. These are cryogenic
-pressure vessels or high-power structures; sign-off is a human responsibility and often a
-code-compliance one. Every report carries the advisory banner (see Output below) and no
-finding is ever phrased as approval.
-
-## Changing the model requires permission
-
-Reading a model is free. **Changing one is not.** When a finding suggests a parameter should
-change, propose the change and wait for an explicit yes before applying it. State:
-
-- the exact parameter and its current value
-- the proposed new value, with units
-- why the finding motivates it
-- whether it is reversible
-
-Apply exactly what was approved and nothing else, then read the value back to confirm the
-edit took rather than assuming it did. Never bundle an unrequested "while I was in there"
-change alongside an approved one.
-
-## Workflow
-
-1. **Identify the structure type.** Ask if unclear — superconducting niobium and
-   normal-conducting copper have largely disjoint rule sets. Do not guess from geometry, and
-   do not infer it from an assigned CAD material, which is frequently just a template default.
-2. **Load the matching reference.** `references/srf-niobium.md` or
-   `references/normal-conducting-copper.md`. Read only the one that applies.
-3. **Read the platform reference** before writing or modifying automation code:
-   `references/solidworks-patterns.md` for SolidWorks, `references/nxopen-patterns.md` for NX.
-   Both mark every signature with a confidence level. The SolidWorks one also records which
-   approaches have already been tried and failed, so a new attempt starts informed.
-4. **Run the checks.** SolidWorks: the `.bas` macros in `prototypes/solidworks/` — currently
-   `check_geometry.bas` to evaluate, `apply_change.bas` to apply one approved edit.
-5. **Report.** Summarise in chat and point to the written report and JSON sidecar.
-
-## Rule categories
-
-The rules are geometric concepts and are platform-independent. Implementation status is not.
-
-| Rule | Catches | SolidWorks status |
+| Need | Script | Status |
 |---|---|---|
-| `units_and_material` | Wrong alloy, mm/inch mixups | partial — unit consistency and material-family scope |
-| `orphaned_parameter` | Globals that drive no geometry | implemented |
-| `fillet_fit` | Fillet larger than the material envelope | implemented, arithmetic cases only |
-| `min_fillet_radius` | Sharp edges, forming limits | **no sourced threshold** |
-| `wall_thickness` | Sheet forming feasibility, pressure margin | not implemented |
-| `trapped_volume` | Pockets that won't drain during etch, rinse, or pumpdown | not implemented |
-| `parallel_surfaces` | Multipacting-prone constant-gap geometry | not implemented |
-| `joint_access` | Weld or braze paths without line-of-sight | not implemented |
-| `beampipe_cutoff` | Fundamental containment and HOM propagation | not implemented |
-| `port_clearance` | Coupler, tuner, and flange interference | not implemented |
+| Feature tree, sub-features, suppression, equations | `read_feature_tree.py` | VERIFIED |
+| Every dimension and global, sorted into edit groups | `read_dimensions.py` | VERIFIED |
+| Dependencies, linked equation file, library features, where used | `read_dependencies.py` | VERIFIED |
 
-Structure-specific thresholds live in the reference files, not in code. The same rule runs
-with different limits for niobium sheet than for OFE copper.
+**A dependency tree has four sources** and `GetDocumentDependencies2` covers only one. Also
+check `IEquationMgr.LinkToFile`/`FilePath`, `ILibraryFeatureData.LibraryPart` on every
+`LibraryFeature`, and `ListExternalFileReferencesCount(True)`. Report the file each one actually
+points at (a same-named copy next to the part is not evidence). If a source wasn't checked,
+say so: "no dependencies" from a partial check is not a clean result.
 
-**A check that cannot run must say so.** Report it as SKIPPED with the reason — "no sourced
-threshold supplied", "needs face interrogation, not implemented" — rather than omitting it.
-Silence reads as a pass.
+## Edit permissions: ask first, then follow the policy
 
-## Severity
+Each project has a `cad-edit-policy.json` (looked up from the model's folder upward) that
+says which **groups** of dimensions the agent may change freely, must ask about, or must never
+touch. `read_dimensions.py` sorts every dimension into one group:
 
-Use three levels, and mean them:
+| Group | What it is |
+|---|---|
+| `linked_globals` | globals from the linked equation .txt (often shared, decided by a team) |
+| `bound_to_linked` | dimensions driven by those globals |
+| `library_feature` | geometry inserted from a .SLDLFP |
+| `local_globals` | globals defined in the model |
+| `bound_to_local` | dimensions driven by local globals |
+| `unbound` | plain dimensions no equation drives |
+| `reference` | driven reference dimensions (never editable) |
 
-- **BLOCK** — will fail fabrication, cleaning, or operation. Trapped volume in an SRF
-  cavity is BLOCK: it survives every cleaning step and contaminates the surface.
-- **REVIEW** — depends on process capability or intent the model doesn't capture. A 2 mm
-  fillet might be fine or might not, depending on the vendor.
-- **NOTE** — informational. Worth a reviewer's glance, not a hold.
+plus `linked_equation_file` (editing the .txt itself) and `other_changes` (features,
+suppression, material, contour selections, saving). Each gets `allow`, `ask` or `deny`;
+`overrides` can set a single name.
 
-Resist inflating severity. A report where everything is BLOCK gets ignored wholesale, which
-is worse than no report.
+**If no policy file exists, stop before any change and ask the user to set one.** Run
+`read_dimensions.py`, show the groups with their counts and examples, and ask which are
+allow / ask / deny. Write their answer to `cad-edit-policy.json` in the project folder with a
+`set_by` note. Never pick the decisions yourself, never mark anything `allow` they didn't, and
+never edit an existing policy file — only the user changes it. Until a policy exists,
+everything is `ask`.
 
-A corollary that bites in practice: only grade something BLOCK when you can defend it from
-arithmetic or a sourced limit. "This fillet is 50% of the wall thickness" is data, not a
-verdict — reporting the ratio is honest, calling it a failure without a forming limit is not.
+`deny` means refuse and say only the user can change the policy. `ask` means show the
+current and proposed value and wait for a yes. `allow` still goes through the workflow below.
 
-## Output
+## Making a change
 
-A human-readable report and a **JSON sidecar** next to the part. JSON because a report alone
-can't be diffed between revisions, can't feed a dashboard, and requires a CAD seat to read.
+Every change, including `allow` ones, goes through a test copy first.
 
-Every report opens with:
+1. **Policy check.** `deny` → stop here.
+2. **Test copy.** Copy the model to a scratch folder under a new name (SolidWorks can't open
+   two files with the same name), open it writable, and take a snapshot
+   (`contour_repair.take_snapshot`). The copy still links to the real equation file and
+   library parts: never write to those from the copy.
+3. **Apply on the copy** (`edit_dimension.py` checks the policy), rebuild, and run
+   `contour_repair.failed_features`. Never treat a rebuild as successful just because the
+   value changed.
+4. **If anything fails, troubleshoot before reporting** (next section).
+5. **If it rebuilds, preview it** (see Previews). Publish it, record it with
+   `previews.py add`, and give the user the link.
+6. **Ask for approval** with the preview link, the exact change, its group, and what depends
+   on it.
+7. **Commit.** On a yes, apply the same change to the real model, rebuild, and check that the
+   result matches the copy (same failing-feature list, i.e. none; same values read back).
+   Saving is a separate yes.
+8. **Clean up.** Close the copy without saving and delete it.
+
+## Troubleshooting a failed rebuild
+
+Work down this ladder and report what each step found:
+
+1. **Which features fail:** name, type, error code, and whether it's a warning.
+2. **Why them:** trace parents from the changed dimension to each failing feature
+   (`GetParents`) — e.g. Fillet1 → Loft1 → Shell1 → Sketch27 → Boss-Extrude8.
+3. **Lost references:** for an extrude/cut, try reselecting the regions it used before
+   (`contour_repair.plan_repair` then `apply_repair`, on the copy only). The plan matches
+   regions by position and size; regions bounded by the sketch face's own edges are skipped.
+4. **Isolate the geometry:** if SolidWorks refuses the reselection, try each region alone to
+   find exactly which ones can't be built.
+5. **Report:** the failing feature, its sketch, the exact entities that won't build, and the
+   likely cause. Do not redesign anything to make it pass; offer options and let the user
+   decide.
+
+Reselection only fixes lost references. If SolidWorks refuses a region on its own, the
+upstream change made that geometry unbuildable (BC-DF-001: at Fillet1 = 6 mm, three of
+Boss-Extrude8's four rings fail alone) and no selection will fix it.
+
+## Previews
+
+Change previews are published artifacts, so the user can open them on any device signed in
+to their account and share them if they choose.
 
 ```
-[RF-CHK] ADVISORY — geometric design rule check only.
-No RF, thermal, or structural performance is evaluated here.
-Engineer review required. This is not a sign-off.
+python prototypes/solidworks/preview_states.py <model> <name> <value+units> <states dir> [--steps 4] [--approved]
+python prototypes/preview/build_preview.py <states dir> <page dir>
 ```
 
-**Writing findings back into the model is not implemented for SolidWorks.** The NX design
-used PMI notes on a dedicated layer, prefixed `[RF-CHK]`, deleting prior notes before each
-run so reruns don't accumulate duplicates. No equivalent exists on the SolidWorks side yet
-and the API path is unverified — do not describe the tool as annotating the model until it
-actually does.
+`preview_states.py` checks the policy, copies the model, steps the value from current to
+proposed, rebuilds and exports a GLB at every step, records which features newly fail or
+warn at each step, then closes and deletes the copy. Every state is real SolidWorks geometry;
+nothing is interpolated. The sweep also finds *where* a change starts to break (Fillet1 on
+BC-DF-001 fails from 5.5 mm, not just at 6).
 
-## Provenance
+`build_preview.py` makes one self-contained page (geometry embedded; artifacts don't serve
+.glb files): a value scrubber over the real states, a rebuild status per state, and a
+**deviation map** shading each surface by how far it moved from the current part. Publish
+`<page dir>/index.html` with the Artifact tool (icon `cube`), then `previews.py add`.
 
-Every threshold in the reference files carries a source. See `references/SOURCES.md`.
+The page follows the **teardown** skill's rules (one input drives everything, readouts and
+geometry from the same manifest, one accent, an idle tour that hands control over on touch);
+read that skill before changing the page's design. Use **anatomy** only for explanatory
+figures (e.g. a troubleshooting diagram), never for a faithful picture of the user's part, and
+never run its `publish.mjs`: that pushes to a public gallery. Teardown's own renders and
+screenshots need `CHROMIUM` set to a Chrome or Chromium binary (set in the user's settings).
 
-Encode rules in your own words with numbers in structured form. Do not paste text or
-figures from course notes, handbooks, or vendor catalogs — dimensional facts are free to
-use, the prose explaining them is not. When a threshold has no traceable source, mark it
-`UNSOURCED` rather than leaving it to look authoritative.
+Before publishing geometry from a project you haven't published from before, ask: some
+designs are confidential or export-controlled, and a preview carries the part's shape.
 
-## Extending
+**Purging.** When the user asks to purge previews: `previews.py list <model>` → show them →
+for each one they pick, call the Artifact tool with `action: "delete"` and the URL (the user
+confirms each) → `previews.py purged <model> <url>`. A deleted preview can't be recovered. Only
+delete previews the user named or asked to purge.
 
-For SolidWorks, add a check as a `Private Sub` in `check_geometry.bas` that calls
-`AddFinding rule, severity, message`. Keep checks independent — no check should depend on
-another having run. Prefer checks that need no threshold (reference analysis, unit
-consistency, arithmetic feasibility) since those can be trusted today.
+## Gotchas
 
-The NX path in `scripts/rules/checks.py` takes `(part, context)` and returns `list[Finding]`,
-registered via the `@rule` decorator. It is dormant; see Platform status.
+- **Units:** `IEquationMgr.Value(i)` and `IDimension.Value` are in **document display units**;
+  `SystemValue` is meters/radians. Always write units explicitly when setting values.
+- **`EquationMgr.Value` is read-only.** Write the full `Equation(i)` text, keeping any
+  trailing `'comment`.
+- **Methods live on specific interfaces** (`FeatureByName` is on `IPartDoc`). An
+  `AttributeError` on a typed wrapper usually means the wrong interface.
+- **An omitted required argument fails as `Type mismatch`.**
+- **Region and contour edges are `IEdge`s** (model-space curves), not sketch segments.
+- **Selections passed to the API** (e.g. `IExtrudeFeatureData2.Contours`) must be a
+  `VARIANT(VT_ARRAY | VT_DISPATCH, [obj._oleobj_, …])`.
+- **The feature tree includes non-geometry folders.** Filter by `GetTypeName2`.
+- **`~$` files** next to a document mean it's open somewhere. Don't write to it.
 
-Thresholds belong in the reference files, never hardcoded in a check. If you find yourself
-typing a number into check code, it belongs in a reference file instead, with a source.
+## Other files
+
+- `references/solidworks-patterns.md`: verified SolidWorks API calls and the approaches that
+  failed. Read before writing new automation.
+- `mcp-server/`: MCP tools for the active document (feature tree, equations, a
+  policy-free equation edit that requires `confirmed=True`). `test_direct.py` there edits an
+  equation named "Fillet" on the active document: never run it against a real part.
+- `prototypes/solidworks/*.bas`: VBA macro fallback, for machines without Python.

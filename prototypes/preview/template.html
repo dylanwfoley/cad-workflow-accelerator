@@ -1,0 +1,360 @@
+<title>__TITLE__</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500&family=IBM+Plex+Sans:wght@400;500;600&display=swap">
+<style>
+/* Layout: a drawing-office review sheet. Model viewport on the left, the change's
+   readouts on the right, an engineering title block along the bottom. */
+:root {
+  --paper: #f3f4f1;      /* sheet */
+  --panel: #fbfbf9;      /* cards */
+  --ink: #1d2126;        /* text */
+  --ink-soft: #5d646c;   /* labels */
+  --rule: #d6d9d4;       /* hairlines */
+  --accent: #2456d6;     /* changed geometry, the one accent */
+  --warn: #a8610a;  --warn-bg: #fbefd9;
+  --err: #b3261e;   --err-bg: #fbe3e1;
+  --ok: #2f7a4b;    --ok-bg: #e2f1e7;
+  --model: #c9ccc6;      /* unchanged geometry */
+  --ghost: #8a9097;      /* outline of the current model */
+  --stage: #e9ebe6;      /* 3D background */
+  --sans: "IBM Plex Sans", system-ui, -apple-system, "Segoe UI", sans-serif;
+  --mono: "IBM Plex Mono", ui-monospace, "Cascadia Mono", Consolas, monospace;
+}
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) {
+  --paper: #15181b; --panel: #1c2024; --ink: #e8eae6; --ink-soft: #9aa1a8; --rule: #2e3338;
+  --accent: #7ea2ff; --warn: #f0b45a; --warn-bg: #3a2c14; --err: #ff8a80; --err-bg: #3d1d1b;
+  --ok: #7fcf9b; --ok-bg: #18301f; --model: #6d737a; --ghost: #a3aab1; --stage: #202428;
+  color-scheme: dark } }
+:root[data-theme="dark"] {
+  --paper: #15181b; --panel: #1c2024; --ink: #e8eae6; --ink-soft: #9aa1a8; --rule: #2e3338;
+  --accent: #7ea2ff; --warn: #f0b45a; --warn-bg: #3a2c14; --err: #ff8a80; --err-bg: #3d1d1b;
+  --ok: #7fcf9b; --ok-bg: #18301f; --model: #6d737a; --ghost: #a3aab1; --stage: #202428;
+  color-scheme: dark }
+
+html, body { height: 100%; }
+body { background: var(--paper); color: var(--ink); font-family: var(--sans); font-size: 14px;
+  line-height: 1.5; padding-left: max(16px, env(safe-area-inset-left, 0px));
+  padding-right: max(16px, env(safe-area-inset-right, 0px)); padding-block: 16px; box-sizing: border-box; }
+.sheet { max-width: 1280px; margin: 0 auto; display: grid; gap: 16px; }
+header { display: flex; flex-wrap: wrap; align-items: end; justify-content: space-between; gap: 8px 24px; }
+.eyebrow { font-family: var(--mono); font-size: 11px; letter-spacing: .08em; text-transform: uppercase; color: var(--ink-soft); margin: 0 0 4px; }
+h1 { font-size: clamp(22px, 3.2vw, 32px); font-weight: 600; margin: 0; letter-spacing: -.01em; text-wrap: balance; }
+h1 .arrow { color: var(--ink-soft); font-weight: 400; padding-inline: .2em; }
+.verdict { font-family: var(--mono); font-size: 12px; padding: 4px 10px; border-radius: 999px; white-space: nowrap; }
+.v-clean { background: var(--ok-bg); color: var(--ok); }
+.v-warnings { background: var(--warn-bg); color: var(--warn); }
+.v-fails { background: var(--err-bg); color: var(--err); }
+
+.work { display: grid; grid-template-columns: minmax(0, 1fr) 340px; gap: 16px; }
+@media (max-width: 860px) { .work { grid-template-columns: minmax(0, 1fr); } }
+.stage { position: relative; background: var(--stage); border: 1px solid var(--rule); border-radius: 6px;
+  min-height: 420px; aspect-ratio: 4 / 3; max-width: 100%; overflow: hidden; }
+.stage canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block; touch-action: none; }
+.stage .hint { position: absolute; left: 12px; bottom: 10px; font-family: var(--mono); font-size: 11px; color: var(--ink-soft); pointer-events: none; }
+.stage .state-tag { position: absolute; left: 12px; top: 10px; font-family: var(--mono); font-size: 12px; color: var(--ink); background: color-mix(in srgb, var(--panel) 85%, transparent); padding: 3px 8px; border-radius: 4px; }
+.stage .loading { position: absolute; inset: 0; display: grid; place-items: center; font-family: var(--mono); color: var(--ink-soft); }
+
+aside { display: grid; gap: 12px; align-content: start; min-width: 0; }
+.card { background: var(--panel); border: 1px solid var(--rule); border-radius: 6px; padding: 14px 16px; display: grid; gap: 10px; }
+.card h2 { font-family: var(--mono); font-size: 11px; font-weight: 500; letter-spacing: .08em; text-transform: uppercase; color: var(--ink-soft); margin: 0; }
+.readout { display: flex; align-items: baseline; gap: 8px; font-variant-numeric: tabular-nums; }
+.readout .big { font-family: var(--mono); font-size: 34px; font-weight: 500; letter-spacing: -.02em; }
+.readout .unit { color: var(--ink-soft); font-family: var(--mono); }
+input[type=range] { width: 100%; accent-color: var(--accent); }
+.ticks { display: flex; justify-content: space-between; font-family: var(--mono); font-size: 11px; color: var(--ink-soft); font-variant-numeric: tabular-nums; }
+.ticks span.bad { color: var(--err); }
+.ticks span.warn { color: var(--warn); }
+.row { display: flex; gap: 8px; flex-wrap: wrap; }
+button { font: 500 13px var(--sans); color: var(--ink); background: transparent; border: 1px solid var(--rule); border-radius: 4px; padding: 6px 12px; cursor: pointer; }
+button:hover { border-color: var(--ink-soft); }
+button:focus-visible, input:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.status { display: grid; gap: 6px; }
+.chip { display: inline-flex; align-items: center; gap: 6px; font-family: var(--mono); font-size: 12px; padding: 3px 8px; border-radius: 4px; justify-self: start; }
+.chip.ok { background: var(--ok-bg); color: var(--ok); }
+.chip.warn { background: var(--warn-bg); color: var(--warn); }
+.chip.err { background: var(--err-bg); color: var(--err); }
+.status ul { margin: 0; padding-left: 18px; font-family: var(--mono); font-size: 12px; }
+dl { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 4px 12px; margin: 0; }
+dt { color: var(--ink-soft); }
+dd { margin: 0; font-family: var(--mono); font-size: 12.5px; overflow-wrap: anywhere; }
+.legend { display: grid; gap: 6px; font-size: 13px; }
+.legend span { display: inline-flex; align-items: center; gap: 8px; }
+.sw { width: 14px; height: 10px; border-radius: 2px; display: inline-block; }
+.sw.ramp { width: 34px; background: linear-gradient(90deg, var(--model), var(--accent)); }
+.mono { font-family: var(--mono); font-weight: 500; font-size: 12.5px; }
+.stage .loading[hidden], .stage .state-tag[hidden] { display: none; }
+.sw.model { background: var(--model); }
+.sw.ghost { border: 1px solid var(--ghost); }
+.note { font-size: 13px; color: var(--ink-soft); margin: 0; }
+
+.titleblock { display: grid; grid-template-columns: repeat(auto-fit, minmax(140px, 1fr)); border: 1px solid var(--rule); border-radius: 6px; overflow: hidden; background: var(--panel); }
+.titleblock div { padding: 8px 12px; border-right: 1px solid var(--rule); min-width: 0; }
+.titleblock div:last-child { border-right: 0; }
+.titleblock small { display: block; font-family: var(--mono); font-size: 10px; letter-spacing: .08em; text-transform: uppercase; color: var(--ink-soft); }
+.titleblock b { font-weight: 500; font-family: var(--mono); font-size: 12.5px; overflow-wrap: anywhere; }
+@media (prefers-reduced-motion: reduce) { * { transition: none !important; } }
+</style>
+
+<div class="sheet">
+  <header>
+    <div>
+      <p class="eyebrow" id="eyebrow"></p>
+      <h1 id="headline"></h1>
+    </div>
+    <span class="verdict" id="verdict"></span>
+  </header>
+
+  <div class="work">
+    <div class="stage" id="stage">
+      <div class="loading" id="loading">Loading geometry…</div>
+      <span class="state-tag" id="stateTag" hidden></span>
+      <span class="hint" id="hint">Drag to orbit · scroll to zoom</span>
+    </div>
+
+    <aside>
+      <section class="card" aria-labelledby="h-value">
+        <h2 id="h-value">Value</h2>
+        <div class="readout"><span class="big" id="value"></span><span class="unit" id="unit"></span></div>
+        <input type="range" id="scrub" min="0" step="1" aria-label="Step through the exported states">
+        <div class="ticks" id="ticks"></div>
+        <div class="row">
+          <button id="play" type="button">Play</button>
+          <button id="frame" type="button">Frame change</button>
+        </div>
+      </section>
+
+      <section class="card status" aria-labelledby="h-state">
+        <h2 id="h-state">Rebuild at this value</h2>
+        <div id="status"></div>
+      </section>
+
+      <section class="card" aria-labelledby="h-change">
+        <h2 id="h-change">Change</h2>
+        <dl id="details"></dl>
+      </section>
+
+      <section class="card" aria-labelledby="h-key">
+        <h2 id="h-key">Key</h2>
+        <div class="legend">
+          <span><i class="sw ramp"></i>How far the surface moved: 0 to <b id="devmax" class="mono"></b></span>
+          <span><i class="sw model"></i>Unmoved (within 0.02 mm)</span>
+          <span><i class="sw ghost"></i>Outline of the current part</span>
+        </div>
+        <p class="note">Every step is a real export from a SolidWorks test copy. Nothing in between is interpolated.</p>
+      </section>
+    </aside>
+  </div>
+
+  <div class="titleblock" id="titleblock"></div>
+  <p class="note" id="footnote"></p>
+</div>
+
+<script src="https://cdn.jsdelivr.net/npm/three@0.147.0/build/three.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/three@0.147.0/examples/js/loaders/GLTFLoader.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/three@0.147.0/examples/js/controls/OrbitControls.js"></script>
+<script>
+const M = __MANIFEST__;
+const $ = (id) => document.getElementById(id);
+const N = M.states.length - 1;
+const fmt = (v) => Number(v).toFixed(2).replace(/\.?0+$/, (m) => (m.startsWith('.') ? '' : m));
+
+// ---------- text from the manifest (same source as the geometry)
+$('eyebrow').textContent = `${M.part} · change preview on a test copy`;
+$('headline').innerHTML = `${M.parameter} <span class="arrow">${fmt(M.from)} → ${fmt(M.to)}</span>${M.unit}`;
+const verdictText = { clean: 'Rebuilds cleanly', warnings: 'Rebuilds with warnings', fails: 'Rebuild fails' }[M.result];
+$('verdict').textContent = verdictText; $('verdict').className = `verdict v-${M.result}`;
+$('unit').textContent = M.unit;
+$('scrub').max = N;
+$('ticks').innerHTML = M.states.map(s =>
+  `<span class="${s.errors.length ? 'bad' : s.warnings.length ? 'warn' : ''}">${fmt(s.value)}</span>`).join('');
+const dd = (k, v) => `<dt>${k}</dt><dd>${v}</dd>`;
+$('details').innerHTML =
+  dd('Parameter', M.parameter) + dd('Feature', M.feature || '—') + dd('Edit group', M.group.replace(/_/g, ' ')) +
+  dd('Policy', M.decision) + dd('Real model', 'unchanged') + dd('Exported states', M.states.length);
+$('titleblock').innerHTML = [
+  ['Part', M.part], ['Parameter', M.parameter], ['Units', M.unit], ['Made', M.made.replace('T', ' ')],
+  ['Source', 'SolidWorks test copy'],
+].map(([k, v]) => `<div><small>${k}</small><b>${v}</b></div>`).join('');
+$('footnote').textContent = 'To apply this change to the real part, approve it in the chat with Claude. Saving is a separate step.';
+
+function showStatus(i) {
+  const s = M.states[i];
+  let html;
+  if (s.errors.length) html = `<span class="chip err">Fails to rebuild</span><ul>${s.errors.map(f => `<li>${f}</li>`).join('')}</ul>`;
+  else if (s.warnings.length) html = `<span class="chip warn">Rebuilds with warnings</span><ul>${s.warnings.map(f => `<li>${f}</li>`).join('')}</ul>`;
+  else html = `<span class="chip ok">Rebuilds cleanly</span>`;
+  $('status').innerHTML = html;
+  $('value').textContent = fmt(s.value);
+  $('stateTag').textContent = i === 0 ? `current part · ${fmt(s.value)} ${M.unit}` : `step ${i} of ${N} · ${fmt(s.value)} ${M.unit}`;
+}
+
+// ---------- 3D
+const stage = $('stage');
+const css = (name) => getComputedStyle(document.documentElement).getPropertyValue(name).trim();
+const renderer = new THREE.WebGLRenderer({ antialias: true });
+renderer.setPixelRatio(Math.min(window.devicePixelRatio, 1.5));
+stage.prepend(renderer.domElement);
+const scene = new THREE.Scene();
+const camera = new THREE.PerspectiveCamera(32, 1, 0.001, 10);
+const controls = new THREE.OrbitControls(camera, renderer.domElement);
+controls.enableDamping = true; controls.dampingFactor = 0.08;
+scene.add(new THREE.HemisphereLight(0xffffff, 0x8a8f94, 0.85));
+const key = new THREE.DirectionalLight(0xffffff, 0.75); key.position.set(1, 2, 1.5); scene.add(key);
+const fill = new THREE.DirectionalLight(0xffffff, 0.3); fill.position.set(-1.5, -0.5, -1); scene.add(fill);
+
+const matModel = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.62, metalness: 0.05, side: THREE.DoubleSide });
+const matGhost = new THREE.LineBasicMaterial({ transparent: true, opacity: 0.55 });
+let meshes = [], ghost = null, changedBox = null, fullBox = null;
+
+function applyTheme() {
+  scene.background = new THREE.Color(css('--stage'));
+  matGhost.color.set(css('--ghost'));
+  const model = new THREE.Color(css('--model')), accent = new THREE.Color(css('--accent'));
+  // Shade by how far each point moved from the current part's surface: 0 = model colour,
+  // the largest deviation in the final state = full accent.
+  const col = new THREE.Color();
+  for (const m of meshes) {
+    const c = m.geometry.attributes.color, dev = m.userData.dev;
+    for (let v = 0; v < dev.length; v++) {
+      const t = Math.min(1, dev[v] / devScale);
+      col.copy(model).lerp(accent, t < 0.02 ? 0 : 0.25 + 0.75 * t);
+      c.setXYZ(v, col.r, col.g, col.b);
+    }
+    c.needsUpdate = true;
+  }
+}
+
+// Distance from each vertex to the nearest triangle of the current part, via a uniform grid.
+function deviationField(baseGeo) {
+  const p = baseGeo.attributes.position.array, tris = p.length / 9, cell = 0.004; // 4 mm cells
+  const grid = new Map(), cellKey = (x, y, z) => `${x},${y},${z}`;
+  const T = [];
+  for (let t = 0; t < tris; t++) {
+    const a = new THREE.Vector3(p[t*9], p[t*9+1], p[t*9+2]), b = new THREE.Vector3(p[t*9+3], p[t*9+4], p[t*9+5]), c = new THREE.Vector3(p[t*9+6], p[t*9+7], p[t*9+8]);
+    T.push(new THREE.Triangle(a, b, c));
+    const lo = a.clone().min(b).min(c), hi = a.clone().max(b).max(c);
+    for (let x = Math.floor(lo.x / cell); x <= Math.floor(hi.x / cell); x++)
+      for (let y = Math.floor(lo.y / cell); y <= Math.floor(hi.y / cell); y++)
+        for (let z = Math.floor(lo.z / cell); z <= Math.floor(hi.z / cell); z++) {
+          const k = cellKey(x, y, z); if (!grid.has(k)) grid.set(k, []); grid.get(k).push(t);
+        }
+  }
+  const q = new THREE.Vector3(), cp = new THREE.Vector3();
+  return function distance(x, y, z) {
+    q.set(x, y, z);
+    const cx = Math.floor(x / cell), cy = Math.floor(y / cell), cz = Math.floor(z / cell);
+    let best = Infinity;
+    for (let r = 0; r <= 3 && best === Infinity; r++) {
+      const seen = new Set();
+      for (let i = -r; i <= r; i++) for (let j = -r; j <= r; j++) for (let k = -r; k <= r; k++) {
+        const list = grid.get(cellKey(cx + i, cy + j, cz + k)); if (!list) continue;
+        for (const t of list) { if (seen.has(t)) continue; seen.add(t);
+          T[t].closestPointToPoint(q, cp); const d = cp.distanceTo(q); if (d < best) best = d; }
+      }
+      if (best > (r + 1) * cell) best = best; // keep searching only if nothing was found
+    }
+    return best === Infinity ? 3 * cell : best;
+  };
+}
+let devScale = 1e-4;
+
+function geometryOf(gltf) {
+  const parts = [];
+  gltf.scene.updateMatrixWorld(true);
+  gltf.scene.traverse(o => {
+    if (o.isMesh) { const g = o.geometry.clone().applyMatrix4(o.matrixWorld); parts.push(g.index ? g.toNonIndexed() : g); }
+  });
+  let count = parts.reduce((n, g) => n + g.attributes.position.count, 0);
+  const pos = new Float32Array(count * 3); let off = 0;
+  for (const g of parts) { pos.set(g.attributes.position.array, off); off += g.attributes.position.array.length; }
+  const geo = new THREE.BufferGeometry();
+  geo.setAttribute('position', new THREE.BufferAttribute(pos, 3));
+  geo.computeVertexNormals();
+  return geo;
+}
+// Position key at 0.02 mm (exports are in metres)
+const keyOf = (a, i) => `${Math.round(a[i] * 5e4)},${Math.round(a[i + 1] * 5e4)},${Math.round(a[i + 2] * 5e4)}`;
+
+async function load() {
+  // The artifact's content security policy blocks fetch() of data: URIs, so decode the
+  // embedded GLB here and hand the loader raw bytes instead of a URL.
+  const loader = new THREE.GLTFLoader();
+  const bytesOf = (uri) => {
+    const bin = atob(uri.slice(uri.indexOf(',') + 1)), out = new Uint8Array(bin.length);
+    for (let i = 0; i < bin.length; i++) out[i] = bin.charCodeAt(i);
+    return out.buffer;
+  };
+  const parse = (buf) => new Promise((ok, fail) => loader.parse(buf, '', ok, fail));
+  const geos = await Promise.all(M.states.map(s => parse(bytesOf(s.file)).then(geometryOf)));
+  const distance = deviationField(geos[0]);
+  const MOVED = 2e-5; // 0.02 mm: below this, tessellation noise rather than a real change
+  changedBox = new THREE.Box3();
+  let maxDev = 0;
+  geos.forEach((geo, si) => {
+    const p = geo.attributes.position.array, n = p.length / 3;
+    const dev = new Float32Array(n);
+    for (let v = 0; v < n; v++) {
+      dev[v] = si === 0 ? 0 : distance(p[v*3], p[v*3+1], p[v*3+2]);
+      if (si === N && dev[v] > MOVED) { changedBox.expandByPoint(new THREE.Vector3(p[v*3], p[v*3+1], p[v*3+2])); maxDev = Math.max(maxDev, dev[v]); }
+    }
+    geo.setAttribute('color', new THREE.BufferAttribute(new Float32Array(p.length), 3));
+    const mesh = new THREE.Mesh(geo, matModel); mesh.userData.dev = dev; mesh.visible = false;
+    scene.add(mesh); meshes.push(mesh);
+  });
+  devScale = Math.max(maxDev, MOVED * 2);
+  $('devmax').textContent = `${(devScale * 1000).toFixed(2)} mm`;
+  ghost = new THREE.LineSegments(new THREE.EdgesGeometry(geos[0], 25), matGhost); scene.add(ghost);
+  fullBox = new THREE.Box3().setFromObject(meshes[0]);
+  if (changedBox.isEmpty()) changedBox = fullBox.clone();
+  applyTheme(); frameBox(fullBox, 1.15); $('loading').hidden = true; $('stateTag').hidden = false;
+  setState(N); $('scrub').value = N;
+}
+
+function frameBox(box, pad) {
+  const c = box.getCenter(new THREE.Vector3()), r = box.getBoundingSphere(new THREE.Sphere()).radius * pad;
+  const dist = r / Math.sin(THREE.MathUtils.degToRad(camera.fov / 2));
+  const dir = new THREE.Vector3(1, 0.75, 1.1).normalize();
+  controls.target.copy(c); camera.position.copy(c).addScaledVector(dir, dist); camera.near = dist / 100; camera.far = dist * 10;
+  camera.updateProjectionMatrix(); controls.update();
+}
+
+let current = N;
+function setState(i) {
+  current = i; meshes.forEach((m, k) => (m.visible = k === i)); if (ghost) ghost.visible = i !== 0; showStatus(i);
+}
+$('scrub').addEventListener('input', e => { userTouched(); setState(+e.target.value); });
+$('frame').addEventListener('click', () => { userTouched(); frameBox(changedBox, 1.6); });
+
+// ---------- play and idle tour: the value sweeps current -> proposed -> current
+const reduced = matchMedia('(prefers-reduced-motion: reduce)').matches;
+let playing = false, playTimer = null, dir = 1;
+function step() { let n = current + dir; if (n > N || n < 0) { dir = -dir; n = current + dir; } setState(n); $('scrub').value = n; }
+function setPlaying(on) { playing = on; $('play').textContent = on ? 'Pause' : 'Play'; clearInterval(playTimer); if (on) playTimer = setInterval(step, 1100); }
+$('play').addEventListener('click', () => { userTouched(true); setPlaying(!playing); });
+
+let touring = !reduced, idleTimer = null;
+function userTouched(keepPlay) {
+  touring = false; if (!keepPlay && playing) setPlaying(false);
+  clearTimeout(idleTimer); idleTimer = setTimeout(() => { if (!reduced) { touring = true; setPlaying(true); } }, 25000);
+}
+['pointerdown', 'wheel'].forEach(ev => renderer.domElement.addEventListener(ev, () => userTouched(), { passive: true }));
+window.addEventListener('keydown', () => userTouched());
+if (!reduced) setTimeout(() => { if (touring) setPlaying(true); }, 1200);
+
+function resize() { const w = stage.clientWidth, h = stage.clientHeight; renderer.setSize(w, h, false); camera.aspect = w / h; camera.updateProjectionMatrix(); }
+new ResizeObserver(resize).observe(stage); resize();
+const mq = matchMedia('(prefers-color-scheme: dark)'); mq.addEventListener('change', applyTheme);
+new MutationObserver(applyTheme).observe(document.documentElement, { attributes: true, attributeFilter: ['data-theme'] });
+
+let visible = true;
+new IntersectionObserver(([e]) => (visible = e.isIntersecting)).observe(stage);
+(function loop() {
+  requestAnimationFrame(loop);
+  if (!visible || document.hidden) return;
+  if (touring && !reduced) { const a = 0.0025; const off = camera.position.clone().sub(controls.target); off.applyAxisAngle(new THREE.Vector3(0, 1, 0), a); camera.position.copy(controls.target).add(off); }
+  controls.update(); renderer.render(scene, camera);
+})();
+load().catch(err => { $('loading').textContent = `Couldn't load the geometry: ${err.message}`; });
+</script>
